@@ -1,0 +1,1129 @@
+{% extends 'base.html' %}
+{% block title %}Edit PDF{% endblock %}
+
+{% block content %}
+<style>
+/* ── Editor Layout ── */
+#editor-wrapper { display: none; }
+#upload-section .card { max-width: 640px; margin: 0 auto; }
+
+.editor-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: calc(100vh - 80px);
+    margin: -2rem -1.5rem -4rem;
+}
+
+/* ── Toolbar ── */
+.toolbar {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    z-index: 50;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+}
+.toolbar .sep {
+    width: 1px;
+    height: 28px;
+    background: var(--border);
+    margin: 0 0.3rem;
+}
+.tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-light);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.12s;
+    white-space: nowrap;
+}
+.tool-btn:hover { background: #f1f5f9; color: var(--text); }
+.tool-btn.active { background: var(--primary-light); color: var(--primary); border-color: #bfdbfe; }
+.tool-btn svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+.tool-btn.save-btn {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+    margin-left: auto;
+}
+.tool-btn.save-btn:hover { background: var(--primary-dark); }
+
+/* Property bar */
+.prop-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.35rem 1rem;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.8rem;
+    min-height: 38px;
+}
+.prop-bar label { margin: 0; font-weight: 500; font-size: 0.78rem; }
+.prop-bar input[type="color"] { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 4px; padding: 1px; cursor: pointer; }
+.prop-bar input[type="number"] { width: 56px; padding: 0.25rem 0.4rem; font-size: 0.8rem; }
+.prop-bar select { padding: 0.25rem 0.4rem; font-size: 0.8rem; width: auto; }
+
+/* ── Canvas Area ── */
+.canvas-area {
+    flex: 1;
+    overflow: auto;
+    background: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1.5rem;
+    gap: 1.5rem;
+}
+.page-container {
+    position: relative;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+    background: #fff;
+    line-height: 0;
+}
+.page-container canvas.pdf-canvas { display: block; }
+.page-container canvas.annotation-canvas {
+    position: absolute;
+    top: 0; left: 0;
+}
+/* Editable text boxes placed on the canvas */
+.anno-text-input {
+    position: absolute;
+    background: rgba(255,255,255,0.85);
+    border: 2px solid var(--primary);
+    outline: none;
+    padding: 4px 6px;
+    min-width: 60px;
+    min-height: 1.4em;
+    font-family: Helvetica, Arial, sans-serif;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+    resize: both;
+    z-index: 20;
+    pointer-events: auto;
+    box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+    line-height: 1.3;
+}
+.anno-text-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.25);
+}
+/* Selection handles for moveable annotations — visual only, no mouse events */
+.anno-selection-box {
+    position: absolute;
+    border: 2px dashed var(--primary);
+    background: rgba(37,99,235,0.05);
+    z-index: 15;
+    pointer-events: none;
+}
+
+/* Page nav footer */
+.page-nav {
+    background: #fff;
+    border-top: 1px solid var(--border);
+    padding: 0.4rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    font-size: 0.85rem;
+}
+.page-nav button {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+.page-nav button:hover { background: #f1f5f9; }
+.page-nav button:disabled { opacity: 0.4; cursor: default; }
+</style>
+
+<!-- ── Upload Section ── -->
+<div id="upload-section">
+    <div class="page-header">
+        <h1>Edit PDF</h1>
+        <p>Add text, shapes, images, highlights, and freehand drawings to your PDF.</p>
+    </div>
+    <div class="card">
+        <div class="upload-zone" id="edit-upload-zone">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="upload-text">Drag & drop your PDF here, or click to browse</div>
+            <div class="upload-hint">Maximum file size: 50 MB</div>
+            <div class="file-name"></div>
+            <input type="file" id="pdf-file-input" accept=".pdf">
+        </div>
+    </div>
+</div>
+
+<!-- ── Editor Section ── -->
+<div id="editor-wrapper">
+    <div class="editor-layout">
+        <!-- Toolbar -->
+        <div class="toolbar">
+            <button class="tool-btn" data-tool="select" title="Select / Move">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+                Select
+            </button>
+            <div class="sep"></div>
+            <button class="tool-btn" data-tool="text" title="Add Text">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h16v3"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="8" y1="20" x2="16" y2="20"/></svg>
+                Text
+            </button>
+            <button class="tool-btn" data-tool="freehand" title="Draw">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                Draw
+            </button>
+            <button class="tool-btn" data-tool="highlight" title="Highlight">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="6" rx="1"/><path d="M7 11V7l5-4 5 4v4"/></svg>
+                Highlight
+            </button>
+            <div class="sep"></div>
+            <button class="tool-btn" data-tool="rect" title="Rectangle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+                Rect
+            </button>
+            <button class="tool-btn" data-tool="ellipse" title="Ellipse">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="7"/></svg>
+                Ellipse
+            </button>
+            <button class="tool-btn" data-tool="line" title="Line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/></svg>
+                Line
+            </button>
+            <button class="tool-btn" data-tool="arrow" title="Arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/><polyline points="14 4 20 4 20 10"/></svg>
+                Arrow
+            </button>
+            <div class="sep"></div>
+            <button class="tool-btn" id="img-btn" title="Add Image">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                Image
+            </button>
+            <input type="file" id="img-file-input" accept="image/*" style="display:none">
+            <button class="tool-btn" id="undo-btn" title="Undo (Ctrl+Z)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 105.64-11.36L1 10"/></svg>
+                Undo
+            </button>
+            <button class="tool-btn save-btn" id="save-btn" title="Download Edited PDF">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Save PDF
+            </button>
+        </div>
+
+        <!-- Property bar -->
+        <div class="prop-bar">
+            <label>Color</label>
+            <input type="color" id="prop-color" value="#000000">
+            <label>Size</label>
+            <input type="number" id="prop-size" value="16" min="1" max="200">
+            <label>Width</label>
+            <input type="number" id="prop-linewidth" value="2" min="1" max="20">
+            <span id="prop-font-controls" style="display:flex; align-items:center; gap:0.4rem;">
+                <label>Font</label>
+                <select id="prop-font">
+                    <option value="Helvetica">Helvetica</option>
+                    <option value="Times">Times</option>
+                    <option value="Courier">Courier</option>
+                </select>
+                <button class="tool-btn" id="prop-bold" title="Bold" style="font-weight:800;padding:0.2rem 0.45rem;">B</button>
+                <button class="tool-btn" id="prop-italic" title="Italic" style="font-style:italic;padding:0.2rem 0.45rem;">I</button>
+            </span>
+            <span id="prop-fill-controls" style="display:flex; align-items:center; gap:0.4rem;">
+                <label>Fill</label>
+                <input type="color" id="prop-fill" value="#ffffff">
+                <label><input type="checkbox" id="prop-fill-enable"> Filled</label>
+            </span>
+        </div>
+
+        <!-- Pages canvas area -->
+        <div class="canvas-area" id="canvas-area"></div>
+
+        <!-- Page navigation -->
+        <div class="page-nav">
+            <button id="prev-page">&larr; Prev</button>
+            <span id="page-info">Page 1 / 1</span>
+            <button id="next-page">Next &rarr;</button>
+            <span style="margin-left:1rem;">Zoom:</span>
+            <button id="zoom-out">&minus;</button>
+            <span id="zoom-level">100%</span>
+            <button id="zoom-in">+</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='pdf.min.js') }}"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = "{{ url_for('static', filename='pdf.worker.min.js') }}";
+
+const Editor = (() => {
+    // ── State ──
+    let pdfDoc = null;
+    let currentPage = 1;
+    let totalPages = 0;
+    let scale = 1.5;
+    let currentTool = 'select';
+    let uploadedFileUrl = '';
+    let uploadedFileName = '';
+
+    // Annotations: array per page (1-indexed keys).
+    let annotations = {};
+    let undoStack = [];
+    let drawing = false;
+    let drawStart = null;
+    let freehandPoints = [];
+
+    // Image to place
+    let pendingImage = null;
+
+    // Selection / dragging state
+    let selectedAnn = null;   // {pageNum, index}
+    let dragOffset = null;    // {dx, dy} in fraction coords
+    let dragging = false;
+    let selectionBox = null;  // DOM element
+
+    // Page pixel dimensions at current scale
+    let pageWidths = {};
+    let pageHeights = {};
+
+    // ── DOM refs ──
+    const canvasArea = document.getElementById('canvas-area');
+    const pageInfo = document.getElementById('page-info');
+    const propColor = document.getElementById('prop-color');
+    const propSize = document.getElementById('prop-size');
+    const propLineWidth = document.getElementById('prop-linewidth');
+    const propBold = document.getElementById('prop-bold');
+    const propItalic = document.getElementById('prop-italic');
+    const propFill = document.getElementById('prop-fill');
+    const propFillEnable = document.getElementById('prop-fill-enable');
+    const zoomLevelEl = document.getElementById('zoom-level');
+
+    // ── Init ──
+    function init() {
+        setupUpload();
+        setupToolbar();
+        setupProps();
+        setupKeyboard();
+    }
+
+    // ── Upload handling ──
+    function setupUpload() {
+        const zone = document.getElementById('edit-upload-zone');
+        const input = document.getElementById('pdf-file-input');
+
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+        zone.addEventListener('drop', e => {
+            e.preventDefault();
+            zone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                input.files = e.dataTransfer.files;
+                handleFile(input.files[0]);
+            }
+        });
+        input.addEventListener('change', () => { if (input.files[0]) handleFile(input.files[0]); });
+    }
+
+    async function handleFile(file) {
+        const form = new FormData();
+        form.append('file', file);
+        const resp = await fetch('/edit/upload', { method: 'POST', body: form });
+        if (!resp.ok) { alert('Upload failed'); return; }
+        const data = await resp.json();
+        uploadedFileUrl = data.url;
+        uploadedFileName = data.filename;
+
+        document.getElementById('upload-section').style.display = 'none';
+        document.getElementById('editor-wrapper').style.display = 'block';
+
+        await loadPdf(uploadedFileUrl);
+    }
+
+    async function loadPdf(url) {
+        pdfDoc = await pdfjsLib.getDocument(url).promise;
+        totalPages = pdfDoc.numPages;
+        currentPage = 1;
+        annotations = {};
+        undoStack = [];
+        renderAllPages();
+    }
+
+    // ── Rendering ──
+    async function renderAllPages() {
+        canvasArea.innerHTML = '';
+        for (let p = 1; p <= totalPages; p++) {
+            await renderPage(p);
+        }
+        updatePageInfo();
+    }
+
+    async function renderPage(num) {
+        const page = await pdfDoc.getPage(num);
+        const viewport = page.getViewport({ scale });
+
+        const container = document.createElement('div');
+        container.className = 'page-container';
+        container.dataset.page = num;
+        container.style.width = viewport.width + 'px';
+        container.style.height = viewport.height + 'px';
+
+        // PDF canvas
+        const pdfCanvas = document.createElement('canvas');
+        pdfCanvas.className = 'pdf-canvas';
+        pdfCanvas.width = viewport.width;
+        pdfCanvas.height = viewport.height;
+        container.appendChild(pdfCanvas);
+
+        const ctx = pdfCanvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        // Annotation canvas (overlay for drawing only — sits below HTML elements)
+        const annoCanvas = document.createElement('canvas');
+        annoCanvas.className = 'annotation-canvas';
+        annoCanvas.width = viewport.width;
+        annoCanvas.height = viewport.height;
+        annoCanvas.dataset.page = num;
+        container.appendChild(annoCanvas);
+
+        pageWidths[num] = viewport.width;
+        pageHeights[num] = viewport.height;
+
+        setupCanvasEvents(annoCanvas, num, container);
+        canvasArea.appendChild(container);
+
+        redrawAnnotations(num);
+    }
+
+    function redrawAnnotations(pageNum) {
+        const canvas = canvasArea.querySelector('.annotation-canvas[data-page="' + pageNum + '"]');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const anns = annotations[pageNum] || [];
+        for (const a of anns) {
+            drawAnnotationOnCanvas(ctx, a, w, h);
+        }
+    }
+
+    function drawAnnotationOnCanvas(ctx, ann, w, h) {
+        ctx.save();
+        const color = ann.color || '#000000';
+        const lw = ann.lineWidth || 2;
+
+        if (ann.type === 'text') {
+            const size = ann.fontSize || 16;
+            let font = '';
+            if (ann.italic) font += 'italic ';
+            if (ann.bold) font += 'bold ';
+            font += size + 'px ' + (ann.fontFamily || 'Helvetica, Arial, sans-serif');
+            ctx.font = font;
+            ctx.fillStyle = color;
+            const lines = (ann.text || '').split('\n');
+            const x = ann.x * w, y = ann.y * h;
+            lines.forEach((line, i) => {
+                ctx.fillText(line, x, y + size + i * size * 1.3);
+            });
+        } else if (ann.type === 'rect') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            const x = ann.x * w, y = ann.y * h, rw = ann.w * w, rh = ann.h * h;
+            if (ann.fill) { ctx.fillStyle = ann.fill; ctx.fillRect(x, y, rw, rh); }
+            ctx.strokeRect(x, y, rw, rh);
+        } else if (ann.type === 'ellipse') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            const cx = (ann.x + ann.w / 2) * w, cy = (ann.y + ann.h / 2) * h;
+            const rx = (ann.w / 2) * w, ry = (ann.h / 2) * h;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, Math.abs(rx), Math.abs(ry), 0, 0, Math.PI * 2);
+            if (ann.fill) { ctx.fillStyle = ann.fill; ctx.fill(); }
+            ctx.stroke();
+        } else if (ann.type === 'line') {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.beginPath();
+            ctx.moveTo(ann.x1 * w, ann.y1 * h);
+            ctx.lineTo(ann.x2 * w, ann.y2 * h);
+            ctx.stroke();
+        } else if (ann.type === 'arrow') {
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = lw;
+            const x1 = ann.x1 * w, y1 = ann.y1 * h, x2 = ann.x2 * w, y2 = ann.y2 * h;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            const angle = Math.atan2(y2 - y1, x2 - x1);
+            const hl = 14;
+            ctx.beginPath();
+            ctx.moveTo(x2, y2);
+            ctx.lineTo(x2 - hl * Math.cos(angle - 0.4), y2 - hl * Math.sin(angle - 0.4));
+            ctx.lineTo(x2 - hl * Math.cos(angle + 0.4), y2 - hl * Math.sin(angle + 0.4));
+            ctx.closePath(); ctx.fill();
+        } else if (ann.type === 'freehand') {
+            if (!ann.points || ann.points.length < 2) { ctx.restore(); return; }
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(ann.points[0][0] * w, ann.points[0][1] * h);
+            for (let i = 1; i < ann.points.length; i++) {
+                ctx.lineTo(ann.points[i][0] * w, ann.points[i][1] * h);
+            }
+            ctx.stroke();
+        } else if (ann.type === 'highlight') {
+            ctx.fillStyle = color;
+            ctx.globalAlpha = 0.35;
+            ctx.fillRect(ann.x * w, ann.y * h, ann.w * w, ann.h * h);
+        } else if (ann.type === 'image' && ann._img) {
+            ctx.drawImage(ann._img, ann.x * w, ann.y * h, ann.w * w, ann.h * h);
+        }
+        ctx.restore();
+    }
+
+    // ── Get bounding box of an annotation (in fraction coords) ──
+    function getAnnBounds(ann, pageNum) {
+        const pw = pageWidths[pageNum] || 800;
+        const ph = pageHeights[pageNum] || 1000;
+        if (ann.type === 'text') {
+            // Approximate width based on text length
+            const size = ann.fontSize || 16;
+            const charW = size * 0.6;
+            const lines = (ann.text || '').split('\n');
+            const maxLen = Math.max(...lines.map(l => l.length), 3);
+            const w = (maxLen * charW) / pw;
+            // Text is drawn starting at y + fontSize, so include that offset in height
+            const h = (size + lines.length * size * 1.3 + 4) / ph;
+            return { x: ann.x, y: ann.y, w, h };
+        }
+        if (ann.type === 'rect' || ann.type === 'ellipse' || ann.type === 'highlight' || ann.type === 'image') {
+            return { x: ann.x, y: ann.y, w: ann.w, h: ann.h };
+        }
+        if (ann.type === 'line' || ann.type === 'arrow') {
+            const x = Math.min(ann.x1, ann.x2);
+            const y = Math.min(ann.y1, ann.y2);
+            const w = Math.abs(ann.x2 - ann.x1) || 0.01;
+            const h = Math.abs(ann.y2 - ann.y1) || 0.01;
+            return { x, y, w, h };
+        }
+        if (ann.type === 'freehand' && ann.points && ann.points.length) {
+            let minX = 1, minY = 1, maxX = 0, maxY = 0;
+            for (const [px, py] of ann.points) {
+                if (px < minX) minX = px;
+                if (py < minY) minY = py;
+                if (px > maxX) maxX = px;
+                if (py > maxY) maxY = py;
+            }
+            return { x: minX, y: minY, w: (maxX - minX) || 0.01, h: (maxY - minY) || 0.01 };
+        }
+        return null;
+    }
+
+    // ── Hit-test: find annotation at (fx, fy) fraction coords ──
+    function hitTest(pageNum, fx, fy) {
+        const anns = annotations[pageNum] || [];
+        // Search in reverse so topmost (last-drawn) is found first
+        for (let i = anns.length - 1; i >= 0; i--) {
+            const b = getAnnBounds(anns[i], pageNum);
+            if (!b) continue;
+            const pad = 0.008; // small hit padding
+            if (fx >= b.x - pad && fx <= b.x + b.w + pad &&
+                fy >= b.y - pad && fy <= b.y + b.h + pad) {
+                return { pageNum, index: i };
+            }
+        }
+        return null;
+    }
+
+    // ── Move annotation by delta (fraction coords) ──
+    function moveAnnotation(ann, dx, dy) {
+        if (ann.type === 'text' || ann.type === 'rect' || ann.type === 'ellipse' ||
+            ann.type === 'highlight' || ann.type === 'image') {
+            ann.x += dx;
+            ann.y += dy;
+        } else if (ann.type === 'line' || ann.type === 'arrow') {
+            ann.x1 += dx; ann.y1 += dy;
+            ann.x2 += dx; ann.y2 += dy;
+        } else if (ann.type === 'freehand' && ann.points) {
+            for (const pt of ann.points) {
+                pt[0] += dx;
+                pt[1] += dy;
+            }
+        }
+    }
+
+    // ── Show/hide selection box ──
+    function showSelectionBox(pageNum, ann) {
+        clearSelectionBox();
+        const b = getAnnBounds(ann, pageNum);
+        if (!b) return;
+        const container = canvasArea.querySelector('.page-container[data-page="' + pageNum + '"]');
+        if (!container) return;
+        const box = document.createElement('div');
+        box.className = 'anno-selection-box';
+        box.style.left = (b.x * 100) + '%';
+        box.style.top = (b.y * 100) + '%';
+        box.style.width = (b.w * 100) + '%';
+        box.style.height = (b.h * 100) + '%';
+        container.appendChild(box);
+        selectionBox = box;
+
+        // Drag from the selection box itself
+        box.addEventListener('mousedown', e => {
+            e.stopPropagation();
+            if (currentTool !== 'select' || !selectedAnn) return;
+            const rect = container.getBoundingClientRect();
+            const fx = (e.clientX - rect.left) / container.offsetWidth;
+            const fy = (e.clientY - rect.top) / container.offsetHeight;
+            dragging = true;
+            dragOffset = { fx, fy, origAnn: JSON.parse(JSON.stringify(annotations[selectedAnn.pageNum][selectedAnn.index], imgReplacer)) };
+            const onMove = (me) => {
+                if (!dragging || !selectedAnn) return;
+                const nfx = (me.clientX - rect.left) / container.offsetWidth;
+                const nfy = (me.clientY - rect.top) / container.offsetHeight;
+                const dx = nfx - dragOffset.fx;
+                const dy = nfy - dragOffset.fy;
+                const a = annotations[selectedAnn.pageNum][selectedAnn.index];
+                // Reset to original then apply delta
+                restoreAnnPosition(a, dragOffset.origAnn);
+                moveAnnotation(a, dx, dy);
+                redrawAnnotations(selectedAnn.pageNum);
+                updateSelectionBoxPosition(selectedAnn.pageNum, a);
+            };
+            const onUp = () => {
+                dragging = false;
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    }
+
+    function updateSelectionBoxPosition(pageNum, ann) {
+        if (!selectionBox) return;
+        const b = getAnnBounds(ann, pageNum);
+        if (!b) return;
+        selectionBox.style.left = (b.x * 100) + '%';
+        selectionBox.style.top = (b.y * 100) + '%';
+        selectionBox.style.width = (b.w * 100) + '%';
+        selectionBox.style.height = (b.h * 100) + '%';
+    }
+
+    function clearSelectionBox() {
+        if (selectionBox) { selectionBox.remove(); selectionBox = null; }
+        selectedAnn = null;
+    }
+
+    // Helper to copy position fields back
+    function restoreAnnPosition(target, source) {
+        if ('x' in source) target.x = source.x;
+        if ('y' in source) target.y = source.y;
+        if ('w' in source) target.w = source.w;
+        if ('h' in source) target.h = source.h;
+        if ('x1' in source) { target.x1 = source.x1; target.y1 = source.y1; target.x2 = source.x2; target.y2 = source.y2; }
+        if ('points' in source && source.points) {
+            target.points = source.points.map(p => [p[0], p[1]]);
+        }
+    }
+
+    // JSON replacer that skips _img (Image objects)
+    function imgReplacer(key, val) {
+        if (key === '_img') return undefined;
+        return val;
+    }
+
+    // ── Canvas events ──
+    function setupCanvasEvents(canvas, pageNum, container) {
+        canvas.addEventListener('mousedown', e => onPointerDown(e, canvas, pageNum, container));
+        canvas.addEventListener('mousemove', e => onPointerMove(e, canvas, pageNum));
+        canvas.addEventListener('mouseup', e => onPointerUp(e, canvas, pageNum));
+        canvas.addEventListener('mouseleave', e => {
+            if (drawing) onPointerUp(e, canvas, pageNum);
+            // Don't cancel drag on mouseleave — user may drag fast outside canvas
+        });
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); onPointerDown(touchToMouse(e, canvas), canvas, pageNum, container); }, {passive:false});
+        canvas.addEventListener('touchmove', e => { e.preventDefault(); onPointerMove(touchToMouse(e, canvas), canvas, pageNum); }, {passive:false});
+        canvas.addEventListener('touchend', e => { e.preventDefault(); onPointerUp(touchToMouse(e, canvas), canvas, pageNum); }, {passive:false});
+
+        // Use document-level listeners to catch drag events outside the canvas
+        canvas.addEventListener('mousedown', () => {
+            if (currentTool !== 'select') return;
+            const docMove = (me) => {
+                if (!dragging || !selectedAnn) return;
+                // Convert document coords to canvas-relative fraction coords
+                const rect = canvas.getBoundingClientRect();
+                const fx = (me.clientX - rect.left) / rect.width;
+                const fy = (me.clientY - rect.top) / rect.height;
+                const dx = fx - dragOffset.fx;
+                const dy = fy - dragOffset.fy;
+                const a = annotations[selectedAnn.pageNum][selectedAnn.index];
+                if (!a) return;
+                restoreAnnPosition(a, dragOffset.origAnn);
+                moveAnnotation(a, dx, dy);
+                redrawAnnotations(selectedAnn.pageNum);
+                updateSelectionBoxPosition(selectedAnn.pageNum, a);
+            };
+            const docUp = () => {
+                dragging = false;
+                document.removeEventListener('mousemove', docMove);
+                document.removeEventListener('mouseup', docUp);
+            };
+            document.addEventListener('mousemove', docMove);
+            document.addEventListener('mouseup', docUp);
+        });
+    }
+
+    function touchToMouse(e, canvas) {
+        const t = e.touches[0] || e.changedTouches[0];
+        const rect = canvas.getBoundingClientRect();
+        return { offsetX: t.clientX - rect.left, offsetY: t.clientY - rect.top };
+    }
+
+    function getPos(e, canvas) {
+        const x = (e.offsetX !== undefined ? e.offsetX : 0);
+        const y = (e.offsetY !== undefined ? e.offsetY : 0);
+        return { x: x / canvas.width, y: y / canvas.height };
+    }
+
+    function onPointerDown(e, canvas, pageNum, container) {
+        const pos = getPos(e, canvas);
+        currentPage = pageNum;
+
+        // ── Select mode: pick an annotation and start drag ──
+        if (currentTool === 'select') {
+            const hit = hitTest(pageNum, pos.x, pos.y);
+            if (hit) {
+                selectedAnn = hit;
+                const ann = annotations[hit.pageNum][hit.index];
+                showSelectionBox(pageNum, ann);
+                // Snapshot original position for drag math
+                dragging = true;
+                const origCopy = JSON.parse(JSON.stringify(ann, imgReplacer));
+                if (ann.type === 'freehand' && ann.points) {
+                    origCopy.points = ann.points.map(p => [p[0], p[1]]);
+                }
+                dragOffset = { fx: pos.x, fy: pos.y, origAnn: origCopy };
+            } else {
+                clearSelectionBox();
+            }
+            return;
+        }
+
+        // ── Text tool: edit existing or create new ──
+        if (currentTool === 'text') {
+            clearSelectionBox();
+            // Check if clicking on an existing text annotation
+            const hit = hitTest(pageNum, pos.x, pos.y);
+            if (hit) {
+                const ann = annotations[hit.pageNum][hit.index];
+                if (ann.type === 'text') {
+                    editExistingText(pageNum, hit.index, container);
+                    return;
+                }
+            }
+            addTextBox(pageNum, pos, container);
+            return;
+        }
+
+        // ── Image tool: place pending image ──
+        if (currentTool === 'image' && pendingImage) {
+            clearSelectionBox();
+            placeImage(pageNum, pos);
+            return;
+        }
+
+        // ── Drawing tools ──
+        clearSelectionBox();
+        drawing = true;
+        drawStart = pos;
+
+        if (currentTool === 'freehand') {
+            freehandPoints = [[pos.x, pos.y]];
+        }
+    }
+
+    function onPointerMove(e, canvas, pageNum) {
+        // ── Select drag: move the selected annotation ──
+        if (currentTool === 'select' && dragging && selectedAnn && dragOffset) {
+            const pos = getPos(e, canvas);
+            const dx = pos.x - dragOffset.fx;
+            const dy = pos.y - dragOffset.fy;
+            const a = annotations[selectedAnn.pageNum][selectedAnn.index];
+            if (!a) { dragging = false; return; }
+            restoreAnnPosition(a, dragOffset.origAnn);
+            moveAnnotation(a, dx, dy);
+            redrawAnnotations(selectedAnn.pageNum);
+            updateSelectionBoxPosition(selectedAnn.pageNum, a);
+            return;
+        }
+
+        if (!drawing) return;
+        const pos = getPos(e, canvas);
+
+        if (currentTool === 'freehand') {
+            freehandPoints.push([pos.x, pos.y]);
+            const ctx = canvas.getContext('2d');
+            redrawAnnotations(pageNum);
+            drawAnnotationOnCanvas(ctx, {
+                type: 'freehand', points: freehandPoints,
+                color: propColor.value, lineWidth: +propLineWidth.value
+            }, canvas.width, canvas.height);
+            return;
+        }
+
+        if (['rect', 'ellipse', 'line', 'arrow', 'highlight'].includes(currentTool)) {
+            const ctx = canvas.getContext('2d');
+            redrawAnnotations(pageNum);
+            const preview = buildShapeAnnotation(currentTool, drawStart, pos);
+            if (preview) drawAnnotationOnCanvas(ctx, preview, canvas.width, canvas.height);
+        }
+    }
+
+    function onPointerUp(e, canvas, pageNum) {
+        // End select-drag
+        if (currentTool === 'select' && dragging) {
+            dragging = false;
+            dragOffset = null;
+            return;
+        }
+
+        if (!drawing) return;
+        drawing = false;
+        const pos = getPos(e, canvas);
+
+        if (currentTool === 'freehand' && freehandPoints.length > 1) {
+            const ann = {
+                type: 'freehand', page: pageNum - 1,
+                points: freehandPoints,
+                color: propColor.value, lineWidth: +propLineWidth.value
+            };
+            addAnnotation(pageNum, ann);
+            freehandPoints = [];
+        } else if (['rect', 'ellipse', 'line', 'arrow', 'highlight'].includes(currentTool)) {
+            const ann = buildShapeAnnotation(currentTool, drawStart, pos);
+            if (ann) {
+                ann.page = pageNum - 1;
+                addAnnotation(pageNum, ann);
+            }
+        }
+        drawStart = null;
+    }
+
+    function buildShapeAnnotation(tool, start, end) {
+        if (!start || !end) return null;
+        const color = propColor.value;
+        const lw = +propLineWidth.value;
+        const fill = propFillEnable.checked ? propFill.value : '';
+
+        if (tool === 'rect' || tool === 'highlight') {
+            const x = Math.min(start.x, end.x), y = Math.min(start.y, end.y);
+            const w = Math.abs(end.x - start.x), h = Math.abs(end.y - start.y);
+            if (w < 0.002 && h < 0.002) return null;
+            return {
+                type: tool === 'highlight' ? 'highlight' : 'rect',
+                x, y, w, h,
+                color: tool === 'highlight' ? '#FFFF00' : color,
+                lineWidth: lw,
+                fill: tool === 'rect' ? fill : ''
+            };
+        }
+        if (tool === 'ellipse') {
+            const x = Math.min(start.x, end.x), y = Math.min(start.y, end.y);
+            const w = Math.abs(end.x - start.x), h = Math.abs(end.y - start.y);
+            if (w < 0.002 && h < 0.002) return null;
+            return { type: 'ellipse', x, y, w, h, color, lineWidth: lw, fill };
+        }
+        if (tool === 'line' || tool === 'arrow') {
+            return { type: tool, x1: start.x, y1: start.y, x2: end.x, y2: end.y, color, lineWidth: lw };
+        }
+        return null;
+    }
+
+    // ── Text boxes ──
+    function addTextBox(pageNum, pos, container) {
+        _openTextarea(pageNum, pos, container, '', null);
+    }
+
+    function editExistingText(pageNum, annIndex, container) {
+        const ann = annotations[pageNum][annIndex];
+        if (!ann || ann.type !== 'text') return;
+        // Remove from canvas while editing
+        const pos = { x: ann.x, y: ann.y };
+        const existingText = ann.text || '';
+        // Remove the annotation temporarily
+        annotations[pageNum].splice(annIndex, 1);
+        // Also clean undo stack
+        undoStack = undoStack.filter(u => !(u.pageNum === pageNum && u.index === annIndex));
+        // Adjust undo indexes above this one
+        undoStack.forEach(u => { if (u.pageNum === pageNum && u.index > annIndex) u.index--; });
+        redrawAnnotations(pageNum);
+        _openTextarea(pageNum, pos, container, existingText, ann);
+    }
+
+    function _openTextarea(pageNum, pos, container, initialText, templateAnn) {
+        const textarea = document.createElement('textarea');
+        textarea.className = 'anno-text-input';
+        textarea.style.left = (pos.x * 100) + '%';
+        textarea.style.top = (pos.y * 100) + '%';
+        const fontSize = (templateAnn && templateAnn.fontSize) ? templateAnn.fontSize : +propSize.value;
+        const color = (templateAnn && templateAnn.color) ? templateAnn.color : propColor.value;
+        const fontFamily = (templateAnn && templateAnn.fontFamily) ? templateAnn.fontFamily : document.getElementById('prop-font').value;
+        const bold = templateAnn ? templateAnn.bold : propBold.classList.contains('active');
+        const italic = templateAnn ? templateAnn.italic : propItalic.classList.contains('active');
+        textarea.style.fontSize = fontSize + 'px';
+        textarea.style.color = color;
+        textarea.style.fontFamily = fontFamily + ', Arial, sans-serif';
+        if (bold) textarea.style.fontWeight = 'bold';
+        if (italic) textarea.style.fontStyle = 'italic';
+        textarea.rows = 2;
+        textarea.cols = 20;
+        textarea.placeholder = 'Type here…';
+        textarea.value = initialText;
+        container.appendChild(textarea);
+
+        requestAnimationFrame(() => {
+            textarea.focus();
+            // Place cursor at end
+            textarea.selectionStart = textarea.selectionEnd = textarea.value.length;
+        });
+
+        let committed = false;
+        const commit = () => {
+            if (committed) return;
+            committed = true;
+            const text = textarea.value.trim();
+            if (text) {
+                const ann = {
+                    type: 'text', page: pageNum - 1,
+                    x: pos.x, y: pos.y,
+                    text, fontSize,
+                    color, bold, italic, fontFamily,
+                };
+                addAnnotation(pageNum, ann);
+            }
+            textarea.remove();
+        };
+
+        textarea.addEventListener('blur', commit);
+        textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                committed = true;
+                // If editing existing, restore the original text
+                if (templateAnn && initialText) {
+                    const ann = Object.assign({}, templateAnn);
+                    addAnnotation(pageNum, ann);
+                }
+                textarea.remove();
+            }
+        });
+    }
+
+    // ── Image placement ──
+    function placeImage(pageNum, pos) {
+        if (!pendingImage) return;
+        const img = pendingImage;
+        pendingImage = null;
+
+        const aspect = img.naturalHeight / img.naturalWidth;
+        const w = 0.2;
+        const h = w * aspect * (pageWidths[pageNum] / pageHeights[pageNum]);
+
+        const ann = {
+            type: 'image', page: pageNum - 1,
+            x: pos.x, y: pos.y, w, h,
+            data: imgToDataUrl(img),
+            _img: img,
+        };
+        addAnnotation(pageNum, ann);
+        // Auto-select the placed image so user can move it immediately
+        const idx = (annotations[pageNum] || []).length - 1;
+        selectedAnn = { pageNum, index: idx };
+        showSelectionBox(pageNum, ann);
+        setTool('select');
+    }
+
+    function imgToDataUrl(img) {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        c.getContext('2d').drawImage(img, 0, 0);
+        return c.toDataURL('image/png');
+    }
+
+    // ── Annotation management ──
+    function addAnnotation(pageNum, ann) {
+        if (!annotations[pageNum]) annotations[pageNum] = [];
+        annotations[pageNum].push(ann);
+        undoStack.push({ pageNum, index: annotations[pageNum].length - 1 });
+        redrawAnnotations(pageNum);
+    }
+
+    function undo() {
+        if (!undoStack.length) return;
+        clearSelectionBox();
+        const last = undoStack.pop();
+        const arr = annotations[last.pageNum];
+        if (arr && last.index < arr.length) arr.splice(last.index, 1);
+        redrawAnnotations(last.pageNum);
+    }
+
+    // ── Toolbar setup ──
+    function setupToolbar() {
+        document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+            btn.addEventListener('click', () => setTool(btn.dataset.tool));
+        });
+        document.getElementById('undo-btn').addEventListener('click', undo);
+        document.getElementById('img-btn').addEventListener('click', () => {
+            document.getElementById('img-file-input').click();
+        });
+        document.getElementById('img-file-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const img = new Image();
+            img.onload = () => {
+                pendingImage = img;
+                setTool('image');
+            };
+            img.src = URL.createObjectURL(file);
+            e.target.value = '';
+        });
+        document.getElementById('save-btn').addEventListener('click', savePdf);
+
+        document.getElementById('zoom-in').addEventListener('click', () => changeZoom(0.25));
+        document.getElementById('zoom-out').addEventListener('click', () => changeZoom(-0.25));
+
+        document.getElementById('prev-page').addEventListener('click', () => scrollToPage(currentPage - 1));
+        document.getElementById('next-page').addEventListener('click', () => scrollToPage(currentPage + 1));
+    }
+
+    function setTool(tool) {
+        currentTool = tool;
+        if (tool !== 'select') clearSelectionBox();
+        document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.remove('active'));
+        const active = document.querySelector('.tool-btn[data-tool="' + tool + '"]');
+        if (active) active.classList.add('active');
+
+        let cursor = 'crosshair';
+        if (tool === 'select') cursor = 'default';
+        else if (tool === 'text') cursor = 'text';
+        else if (tool === 'image') cursor = 'copy';
+        document.querySelectorAll('.annotation-canvas').forEach(c => c.style.cursor = cursor);
+    }
+
+    function setupProps() {
+        propBold.addEventListener('click', () => propBold.classList.toggle('active'));
+        propItalic.addEventListener('click', () => propItalic.classList.toggle('active'));
+    }
+
+    function setupKeyboard() {
+        document.addEventListener('keydown', e => {
+            if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
+            // Delete selected annotation
+            if ((e.key === 'Delete' || e.key === 'Backspace') && selectedAnn && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') {
+                e.preventDefault();
+                const arr = annotations[selectedAnn.pageNum];
+                if (arr) {
+                    arr.splice(selectedAnn.index, 1);
+                    // Remove from undoStack too
+                    undoStack = undoStack.filter(u => !(u.pageNum === selectedAnn.pageNum && u.index === selectedAnn.index));
+                    redrawAnnotations(selectedAnn.pageNum);
+                }
+                clearSelectionBox();
+            }
+        });
+    }
+
+    // ── Zoom ──
+    function changeZoom(delta) {
+        scale = Math.max(0.5, Math.min(4, scale + delta));
+        zoomLevelEl.textContent = Math.round(scale / 1.5 * 100) + '%';
+        clearSelectionBox();
+        renderAllPages();
+    }
+
+    // ── Page navigation ──
+    function scrollToPage(num) {
+        if (num < 1 || num > totalPages) return;
+        currentPage = num;
+        const el = canvasArea.querySelector('.page-container[data-page="' + num + '"]');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        updatePageInfo();
+    }
+
+    function updatePageInfo() {
+        pageInfo.textContent = 'Page ' + currentPage + ' / ' + totalPages;
+        document.getElementById('prev-page').disabled = currentPage <= 1;
+        document.getElementById('next-page').disabled = currentPage >= totalPages;
+    }
+
+    // ── Save / Export ──
+    async function savePdf() {
+        const btn = document.getElementById('save-btn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner show"></span> Saving…';
+        clearSelectionBox();
+
+        const flat = [];
+        for (const [pageNum, anns] of Object.entries(annotations)) {
+            for (const a of anns) {
+                const copy = Object.assign({}, a);
+                delete copy._img;
+                flat.push(copy);
+            }
+        }
+
+        const pdfResp = await fetch(uploadedFileUrl);
+        const pdfBlob = await pdfResp.blob();
+
+        const form = new FormData();
+        form.append('file', pdfBlob, uploadedFileName);
+        form.append('annotations', JSON.stringify(flat));
+
+        try {
+            const resp = await fetch('/edit/save', { method: 'POST', body: form });
+            if (!resp.ok) {
+                const err = await resp.json();
+                alert('Save failed: ' + (err.error || 'Unknown error'));
+                return;
+            }
+            const blob = await resp.blob();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'edited_' + uploadedFileName;
+            a.click();
+            URL.revokeObjectURL(a.href);
+        } catch (e) {
+            alert('Save failed: ' + e.message);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Save PDF';
+        }
+    }
+
+    return { init };
+})();
+
+document.addEventListener('DOMContentLoaded', Editor.init);
+</script>
+{% endblock %}

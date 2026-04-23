@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}PDF Tools - All-in-One PDF Toolkit{% endblock %}
+{% block content %}
+<div class="page-header" style="text-align:center; margin-bottom:2.5rem;">
+    <h1>All-in-One PDF Toolkit</h1>
+    <p>Compress, merge, edit, and convert your documents — right in your browser.</p>
+</div>
+
+<div class="tools-grid">
+    <a href="/compress" class="tool-card">
+        <div class="tool-icon icon-compress">📦</div>
+        <h3>Compress PDF</h3>
+        <p>Reduce PDF file size while keeping quality. Choose from low, medium, or high compression.</p>
+    </a>
+
+    <a href="/merge" class="tool-card">
+        <div class="tool-icon icon-merge">🔗</div>
+        <h3>Merge PDFs</h3>
+        <p>Combine multiple PDF files into a single document in your preferred order.</p>
+    </a>
+
+    <a href="/edit" class="tool-card">
+        <div class="tool-icon icon-edit">✏️</div>
+        <h3>Edit PDF</h3>
+        <p>Extract, rotate, or delete pages from your PDF files.</p>
+    </a>
+
+    <a href="/word-to-pdf" class="tool-card">
+        <div class="tool-icon icon-word-pdf">📝</div>
+        <h3>Word to PDF</h3>
+        <p>Convert .docx Word documents into professional PDF files.</p>
+    </a>
+
+    <a href="/pdf-to-word" class="tool-card">
+        <div class="tool-icon icon-pdf-word">📄</div>
+        <h3>PDF to Word</h3>
+        <p>Convert PDF files back to editable .docx Word documents.</p>
+    </a>
+
+    <a href="/excel-to-pdf" class="tool-card">
+        <div class="tool-icon icon-excel-pdf">📊</div>
+        <h3>Excel to PDF</h3>
+        <p>Convert Excel spreadsheets into formatted PDF documents.</p>
+    </a>
+
+    <a href="/pdf-to-excel" class="tool-card">
+        <div class="tool-icon icon-pdf-excel">📈</div>
+        <h3>PDF to Excel</h3>
+        <p>Extract tables and data from PDF files into Excel spreadsheets.</p>
+    </a>
+</div>
+{% endblock %}
